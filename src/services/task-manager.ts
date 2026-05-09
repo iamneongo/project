@@ -9,6 +9,7 @@ import {
 } from "../domain/task.js";
 import { addDays, isOverdue, toIsoDate } from "../utils/date.js";
 import { calculatePriorityScore, toPriorityBand } from "./priority.js";
+import { createTaskHealthReport, createTaskSnapshot, loadTasksFromSnapshot } from "./snapshot.js";
 
 function randomId(): string {
   return Math.random().toString(36).slice(2, 10);
@@ -67,6 +68,10 @@ export class TaskManager {
 
   bulkCreate(inputs: TaskInput[], referenceDate = new Date()): Task[] {
     return inputs.map((input) => this.createTask(input, referenceDate));
+  }
+
+  getTaskById(taskId: string): Task | undefined {
+    return this.tasks.find((task) => task.id === taskId);
   }
 
   listTasks(filter: TaskFilter = {}, referenceDate = new Date()): Task[] {
@@ -134,6 +139,22 @@ export class TaskManager {
       averagePriorityScore: this.tasks.length ? Math.round(totalPriorityScore / this.tasks.length) : 0,
       priorityBands
     };
+  }
+
+  exportSnapshot(exportedAt = new Date()) {
+    return createTaskSnapshot(this.tasks, exportedAt);
+  }
+
+  loadSnapshot(snapshot: Parameters<typeof loadTasksFromSnapshot>[0], referenceDate = new Date()): Task[] {
+    const loadedTasks = loadTasksFromSnapshot(snapshot, referenceDate);
+
+    this.tasks.splice(0, this.tasks.length, ...loadedTasks);
+
+    return this.listTasks({}, referenceDate);
+  }
+
+  getHealthReport(referenceDate = new Date(), maxHoursPerDay = 6) {
+    return createTaskHealthReport(this.tasks, referenceDate, maxHoursPerDay);
   }
 
   planWeek(referenceDate = new Date(), maxHoursPerDay = 6): DailySchedule[] {
