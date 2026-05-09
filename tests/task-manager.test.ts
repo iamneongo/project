@@ -35,7 +35,8 @@ describe("TaskManager", () => {
     const tasks = manager.listTasks({}, now);
     const summary = manager.getSummary(now);
     const schedule = manager.planWeek(now, 6);
-    const report = createTaskReport(summary, tasks, schedule);
+    const health = manager.getHealthReport(now, 6);
+    const report = createTaskReport(summary, tasks, schedule, health);
 
     expect(tasks).toHaveLength(3);
     expect(tasks[0]?.title).toBe("Fix production bug");
@@ -43,9 +44,12 @@ describe("TaskManager", () => {
     expect(summary.byStatus.todo).toBe(2);
     expect(summary.byStatus.in_progress).toBe(1);
     expect(summary.priorityBands.critical).toBe(2);
+    expect(health.capacityStatus).toBe("healthy");
+    expect(health.recommendedFocusTaskIds[0]).toBe(tasks[0]?.id);
     expect(schedule).toHaveLength(3);
     expect(schedule[0]?.totalEstimateHours).toBe(3);
     expect(report).toContain("# Weekly Task Report");
+    expect(report).toContain("## Health");
     expect(report).toContain("Fix production bug");
   });
 
@@ -91,5 +95,82 @@ describe("TaskManager", () => {
         estimateHours: 0
       })
     ).toThrow("Task estimate must be greater than zero");
+  });
+
+  it("round-trips tasks through snapshot export and load", () => {
+    const source = new TaskManager();
+    const target = new TaskManager();
+    const now = new Date("2026-05-09T09:00:00.000Z");
+
+    source.bulkCreate(
+      [
+        {
+          title: "Prepare release note",
+          dueDate: "2026-05-10",
+          estimateHours: 2,
+          tags: ["customer", "release"]
+        },
+        {
+          title: "Split migration task",
+          dueDate: "2026-05-16",
+          estimateHours: 8,
+          tags: ["ops"],
+          status: "in_progress"
+        }
+      ],
+      now
+    );
+
+    const snapshot = source.exportSnapshot(now);
+    const loadedTasks = target.loadSnapshot(snapshot, now);
+    const health = target.getHealthReport(now, 6);
+
+    expect(snapshot.version).toBe(1);
+    expect(snapshot.tasks).toHaveLength(2);
+    expect(loadedTasks).toHaveLength(2);
+    expect(target.getSummary(now).total).toBe(2);
+    expect(health.overloadedTaskIds).toHaveLength(1);
+    expect(health.capacityStatus).toBe("over_capacity");
+  });
+
+  it("rejects invalid snapshot payloads", () => {
+    const manager = new TaskManager();
+    const now = new Date("2026-05-09T09:00:00.000Z");
+
+    expect(() =>
+      manager.loadSnapshot(
+        {
+          version: 1,
+          exportedAt: now.toISOString(),
+          tasks: [
+            {
+              id: "dup-1",
+              title: "First copy",
+              dueDate: "2026-05-10",
+              estimateHours: 2,
+              tags: [],
+              status: "todo",
+              createdAt: now.toISOString(),
+              updatedAt: now.toISOString(),
+              priorityScore: 0,
+              priorityBand: "low"
+            },
+            {
+              id: "dup-1",
+              title: "Second copy",
+              dueDate: "2026-05-11",
+              estimateHours: 3,
+              tags: [],
+              status: "todo",
+              createdAt: now.toISOString(),
+              updatedAt: now.toISOString(),
+              priorityScore: 0,
+              priorityBand: "low"
+            }
+          ]
+        },
+        now
+      )
+    ).toThrow("Duplicate task id in snapshot: dup-1");
   });
 });

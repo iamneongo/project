@@ -41,3 +41,21 @@ export interface DailySchedule {
   taskIds: string[];
   totalEstimateHours: number;
 }
+
+export interface TaskSnapshot {
+  version: 1;
+  exportedAt: string;
+  tasks: Task[];
+}
+
+export type CapacityStatus = "healthy" | "at_risk" | "over_capacity";
+
+export interface TaskHealthReport {
+  openTasks: number;
+  overdueOpenTasks: number;
+  openEstimateHours: number;
+  projectedDaysRequired: number;
+  overloadedTaskIds: string[];
+  recommendedFocusTaskIds: string[];
+  capacityStatus: CapacityStatus;
+}
